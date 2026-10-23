@@ -1,5 +1,6 @@
 (() => {
-  const WHATSAPP = 'https://wa.me/972522452999?text=';
+  // Link straight to api.whatsapp.com: the wa.me short link's redirect turns emoji into "?".
+  const WHATSAPP = 'https://api.whatsapp.com/send?phone=972522452999&text=';
   const GREETING = 'שלום מרקו, הגעתי מהאתר ואשמח לקבוע תור';
 
   // WhatsApp links: data-wa="<service>" (or empty for a general booking), data-wa-text="<full message>".

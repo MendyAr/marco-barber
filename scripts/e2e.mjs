@@ -189,7 +189,7 @@ try {
   await step('WhatsApp links carry the right Hebrew message', async () => {
     const hrefs = await site.locator('[data-wa], [data-wa-text]').evaluateAll((as) => as.map((a) => a.href));
     const texts = hrefs.map((href) => new URL(href).searchParams.get('text'));
-    assert.ok(hrefs.every((href) => href.startsWith('https://wa.me/972522452999?text=')));
+    assert.ok(hrefs.every((href) => href.startsWith('https://api.whatsapp.com/send?phone=972522452999&text=')));
     assert.ok(texts.includes('שלום מרקו, הגעתי מהאתר ואשמח לקבוע תור 🙂'));
     assert.ok(texts.includes('שלום מרקו, הגעתי מהאתר ואשמח לקבוע תור לתספורת ילדים 🙂'));
     assert.ok(texts.includes('שלום מרקו, הגעתי מהאתר ואשמח לקבוע תור להחלקה 🙂'));
