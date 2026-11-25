@@ -106,16 +106,14 @@ In the Cloudflare dashboard, go to **Workers & Pages → marco-barber → Settin
 
 - **Claim the Google Business Profile.** It's currently unclaimed and has no website: <https://maps.app.goo.gl/DRBS4HDvSxffXs826>.
   - Open the listing and choose "Claim this business". Google verifies by phone, video or postcard.
-  - Then add the website link, the correct opening hours, the services and photos.
+  - Then add the website link, the services and photos.
   - This is the single biggest exposure win.
 - Put the website link in his WhatsApp Business profile, Instagram and Facebook bios.
 - Ask happy customers for a Google review. The reviews section links straight to the listing.
 
 ## Still to confirm with Marco
 
-- **Opening hours:** the site shows Google's current data (Sun–Fri 09:00–20:00, Sat closed). Friday until 20:00 is unusual, so check it. The hours appear in `public/index.html` in two places: the hours table and the JSON-LD.
 - He's happy with the two Google review quotes shown, and with the WhatsApp message wording (`public/js/site.js`).
-- 1–3 photos of the salon itself (the gramophone, radio, black couch, the parrot) would make the hero and "about" sections even better.
 
 ---
 

@@ -195,6 +195,26 @@ try {
     assert.ok(texts.includes('שלום מרקו, הגעתי מהאתר ואשמח לקבוע תור להחלקה 🙂'));
   });
 
+  await step('white by default; the dark-mode button switches and is remembered', async () => {
+    await site.goto(`${BASE}/`);
+    const theme = () => site.evaluate(() => document.documentElement.dataset.theme || 'light');
+    const themeColor = () => site.locator('meta[name="theme-color"]').getAttribute('content');
+    assert.equal(await theme(), 'light');
+    assert.equal(await themeColor(), '#ffffff');
+    await site.locator('#theme-toggle').click();
+    assert.equal(await theme(), 'dark');
+    assert.equal(await site.locator('#theme-toggle').getAttribute('aria-pressed'), 'true');
+    await site.reload();
+    assert.equal(await theme(), 'dark');
+    assert.equal(await themeColor(), '#0f0f0f');
+    await site.goto(`${BASE}/accessibility`);
+    assert.equal(await theme(), 'dark');
+    await site.goto(`${BASE}/`);
+    await site.locator('#theme-toggle').click();
+    await site.reload();
+    assert.equal(await theme(), 'light');
+  });
+
   if (shotsDir) {
     await site.goto(`${BASE}/#gallery`);
     await site.waitForTimeout(800);

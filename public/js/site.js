@@ -76,6 +76,27 @@
     closeOnBackdrop(lightbox);
   }
 
+  // Dark-mode button: flips the theme and remembers the choice on this device.
+  const toggle = document.getElementById('theme-toggle');
+  if (toggle) {
+    const root = document.documentElement;
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    const sync = () => toggle.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    sync();
+    toggle.addEventListener('click', () => {
+      const dark = root.dataset.theme !== 'dark';
+      if (dark) root.dataset.theme = 'dark';
+      else delete root.dataset.theme;
+      if (themeColor) themeColor.content = dark ? '#0f0f0f' : '#ffffff';
+      try {
+        localStorage.setItem('theme', dark ? 'dark' : 'light');
+      } catch {
+        // Private mode or blocked storage: the switch still works for this visit.
+      }
+      sync();
+    });
+  }
+
   const year = document.getElementById('year');
   if (year) year.textContent = String(new Date().getFullYear());
 

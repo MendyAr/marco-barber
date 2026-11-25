@@ -57,8 +57,13 @@ async function route(request, env, url) {
         return json({ googleClientId: env.GOOGLE_CLIENT_ID || '' });
       case 'GET /api/gallery':
         return json({ photos: (await readGallery(env)).photos });
-      case 'GET /api/me':
-        return json({ email: await readSession(env, getCookie(request, SESSION_COOKIE)) });
+      case 'GET /api/me': {
+        const email = await readSession(env, getCookie(request, SESSION_COOKIE));
+        if (!email) return json({ email: null });
+        // Sliding expiry: each visit to the photo manager restarts the 180 days,
+        // so Marco never has to sign in again while he keeps using it.
+        return json({ email }, 200, { 'Set-Cookie': sessionCookie(await createSession(env, email)) });
+      }
       case 'POST /api/logout':
         return json({ ok: true }, 200, { 'Set-Cookie': clearedSessionCookie() });
       case 'POST /api/photos':

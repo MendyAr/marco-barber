@@ -4,23 +4,39 @@ import fs from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const OUT = 'public/assets';
-const INK = '#141210';
-const SCISSORS = '<path d="M3 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M3 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M8.6 8.6l10.4 10.4"/><path d="M8.6 15.4l10.4 -10.4"/>';
+const BG = '#0f0f0f';
+const GOLD = '#c9a45c';
 const PHOTO = '<path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/>';
 
-// 64x64 brass-on-ink icon. `inset` is the padding around the 24px glyph; `frame` adds the thin brass border.
-function icon(glyph, { radius = 0, inset = 12, frame = true } = {}) {
-  const scale = (64 - 2 * inset) / 24;
+const html = fs.readFileSync('public/index.html', 'utf8');
+const [, logoViewBox, logoPath] = html.match(/<symbol id="logo" viewBox="([^"]+)"><path fill-rule="evenodd" d="([^"]+)"/);
+const [, , logoW, logoH] = logoViewBox.split(' ').map(Number);
+
+// 64x64 gold-on-black logo icon; `height` is the logo's height inside the square.
+function logoIcon({ radius = 0, height = 46 } = {}) {
+  const scale = height / logoH;
+  const x = (64 - logoW * scale) / 2;
+  const y = (64 - height) / 2;
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-    `<rect width="64" height="64" rx="${radius}" fill="${INK}"/>` +
-    (frame ? `<rect x="4.5" y="4.5" width="55" height="55" rx="${Math.max(radius - 4, 0)}" fill="none" stroke="#b8935a" stroke-opacity=".5"/>` : '') +
-    `<g transform="translate(${inset} ${inset}) scale(${scale})" fill="none" stroke="#d2b07a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${glyph}</g>` +
+    `<rect width="64" height="64" rx="${radius}" fill="${BG}"/>` +
+    `<path transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(5)})" fill="${GOLD}" fill-rule="evenodd" d="${logoPath}"/>` +
     '</svg>'
   );
 }
 
-const favicon = icon(SCISSORS, { radius: 14 });
+// 64x64 gold photo glyph on black, for the photo manager's home-screen icon.
+function photoIcon({ inset = 14 } = {}) {
+  const scale = (64 - 2 * inset) / 24;
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+    `<rect width="64" height="64" fill="${BG}"/>` +
+    `<g transform="translate(${inset} ${inset}) scale(${scale})" fill="none" stroke="${GOLD}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${PHOTO}</g>` +
+    '</svg>'
+  );
+}
+
+const favicon = logoIcon({ radius: 14, height: 50 });
 fs.writeFileSync(`${OUT}/favicon.svg`, `${favicon}\n`);
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -33,43 +49,34 @@ async function renderSvg(svg, size, file) {
 }
 
 await renderSvg(favicon, 32, 'favicon-32.png');
-await renderSvg(icon(SCISSORS), 180, 'apple-touch-icon.png');
-await renderSvg(icon(PHOTO), 180, 'admin-icon-180.png');
-await renderSvg(icon(PHOTO, { inset: 17, frame: false }), 192, 'admin-icon-192.png');
-await renderSvg(icon(PHOTO, { inset: 17, frame: false }), 512, 'admin-icon-512.png');
+await renderSvg(logoIcon({ height: 44 }), 180, 'apple-touch-icon.png');
+await renderSvg(photoIcon(), 180, 'admin-icon-180.png');
+await renderSvg(photoIcon({ inset: 17 }), 192, 'admin-icon-192.png');
+await renderSvg(photoIcon({ inset: 17 }), 512, 'admin-icon-512.png');
 
-// Open Graph image (link previews in WhatsApp, Facebook, etc.), built from the hero markup.
-const html = fs.readFileSync('public/index.html', 'utf8');
-const css = fs.readFileSync('public/css/site.css', 'utf8');
-const sprite = html.match(/<svg class="sprite"[\s\S]*?<\/svg>/)[0];
-const art = html.match(/<div class="hero-art"[\s\S]*?<\/svg>\s*<\/div>/)[0];
-
+// Open Graph image (link previews in WhatsApp, Facebook, etc.).
 await page.setViewportSize({ width: 1200, height: 630 });
 await page.setContent(`<!doctype html><html lang="he" dir="rtl"><head>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@400;500;700&display=swap">
-<style>${css}
-  *, *::before, *::after { animation: none !important; }
-  body { width: 1200px; height: 630px; overflow: hidden; }
-  .og { position: relative; display: grid; grid-template-columns: 1fr 440px; align-items: center; gap: 40px; height: 100%; padding: 0 84px; }
-  .og::before { content: ""; position: absolute; inset: 24px; border: 1px solid var(--line-dark); }
-  .og h1 { font: 700 96px/1.04 var(--serif); color: var(--brass-hi); }
-  .og .kicker { font-size: 24px; }
-  .og .orn { width: 170px; height: 17px; margin: 26px 0; }
-  .og .tagline { font-size: 38px; }
-  .og .sub { margin: 0; font-size: 25px; line-height: 1.55; color: var(--on-dark-2); }
-  .og .addr { margin: 18px 0 0; font-size: 25px; color: var(--brass); }
-  .og .hero-art { width: 440px; }
-</style></head><body>${sprite}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<style>
+  html, body { margin: 0; }
+  body { width: 1200px; height: 630px; overflow: hidden; background: ${BG}; color: #f5f2ec; font-family: Heebo, sans-serif; }
+  .og { display: grid; grid-template-columns: 1fr 300px; align-items: center; gap: 56px; height: 100%; padding: 0 96px; box-sizing: border-box; }
+  .kicker { margin: 0 0 14px; font-size: 26px; font-weight: 700; color: #d0ac66; }
+  h1 { margin: 0; white-space: nowrap; font-size: 96px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+  h1 span { display: block; margin-bottom: 10px; font-size: 40px; font-weight: 500; color: #a8a49c; letter-spacing: 0; }
+  .tagline { margin: 26px 0 10px; font-size: 38px; font-weight: 700; }
+  .sub { margin: 0; font-size: 28px; line-height: 1.5; color: #a8a49c; }
+  svg { width: 100%; height: auto; fill: ${GOLD}; }
+</style></head><body>
 <div class="og">
   <div>
-    <p class="kicker">מספרה בנתניה</p>
-    <h1>מספרת<br>מרקו מרציאנו</h1>
-    <svg class="orn" aria-hidden="true"><use href="#orn"/></svg>
-    <p class="tagline">אווירה של פעם, תספורת של היום.</p>
+    <p class="kicker">חפץ חיים 4, נתניה · 052-245-2999</p>
+    <h1><span>מספרת</span>מרקו מרציאנו</h1>
+    <p class="tagline">תספורת מדויקת. יחס אישי.</p>
     <p class="sub">תספורות לגברים, נשים וילדים<br>פאן · צבע · גוונים · החלקות</p>
-    <p class="addr">חפץ חיים 4, נתניה · 052-245-2999</p>
   </div>
-  ${art}
+  <svg viewBox="${logoViewBox}" aria-hidden="true"><path fill-rule="evenodd" d="${logoPath}"/></svg>
 </div></body></html>`, { waitUntil: 'networkidle' });
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({ path: `${OUT}/og-image.png` });
