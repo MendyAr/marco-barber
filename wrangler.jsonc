@@ -19,7 +19,7 @@
 
   "vars": {
     // OAuth "Web application" client ID from Google Cloud Console.
-    "GOOGLE_CLIENT_ID": "REPLACE_WITH_GOOGLE_CLIENT_ID.apps.googleusercontent.com",
+    "GOOGLE_CLIENT_ID": "881877464338-c1hjtfsrlmi2kc7vhajfaprn59140n41.apps.googleusercontent.com",
     // Optional: the preferred public address (e.g. "https://www.example.co.il").
     // Used for canonical/OG links; when empty the current request origin is used.
     "SITE_URL": ""
