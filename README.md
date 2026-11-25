@@ -7,7 +7,7 @@ The page has three jobs:
 - Show off Marco's work in a photo gallery.
 - Let **only Marco** manage that gallery from his phone (upload, reorder, delete) with no technical knowledge.
 
-- **Hosting:** Cloudflare Workers + static assets (free tier), with photos in Cloudflare R2.
+- **Hosting:** Cloudflare Workers + static assets (free tier), with photo files in Workers KV and the gallery list in D1. Both are on the free plan, so no payment card is needed.
 - **Admin login:** Google Sign-In, allowlisted to specific Gmail addresses. There are no passwords.
 - **No framework or build step:** plain HTML/CSS/JS in `public/` and a small Worker in `src/`.
 
@@ -20,9 +20,10 @@ public/                 static site, served as-is
   css/ js/ fonts/ assets/ vendor/Sortable.min.js
 src/worker.js           routes: / (renders gallery), /api/*, /photos/*, /robots.txt, /sitemap.xml
 src/auth.js             Google ID-token verification + signed session cookie
+migrations/             D1 table for the gallery list and order
 scripts/e2e.mjs         end-to-end test against the local dev server (uses installed Chrome)
 scripts/render-assets.mjs  regenerates icons + the WhatsApp/Facebook preview image
-tests/auth.test.js      unit tests for the auth code
+tests/                  unit tests (auth, session renewal)
 ```
 
 ## How Marco's access works
@@ -36,13 +37,16 @@ To revoke someone's access, remove their address from `ADMIN_EMAILS`. Existing s
 
 Photos are resized in the browser before upload (1600px WebP plus a 640px thumbnail). Re-encoding also strips EXIF data, including GPS location. The server stores a file only if its bytes really are an image.
 
+Free-plan limits are far above what a salon gallery needs. KV allows 1,000 writes a day, and each upload or delete uses 2. The site keeps up to 500 photos, which is about 50 MB of the 1 GB allowed.
+
 ## Local development
 
 ```bash
 npm install
 cp .dev.vars.example .dev.vars    # then edit ADMIN_EMAILS / SESSION_SECRET
+npm run migrate:local             # creates the local gallery table (once)
 npm run dev                       # http://localhost:8787
-npm test                          # auth unit tests
+npm test                          # unit tests
 node scripts/e2e.mjs              # full browser test (dev server must be running)
 ```
 
@@ -51,14 +55,18 @@ To sign in locally with Google, add `http://localhost` and `http://localhost:878
 ## First deployment (one-time setup)
 
 ### 1. Cloudflare
-1. Create a free account at <https://dash.cloudflare.com>. Under **R2 Object Storage**, enable R2. Cloudflare asks for a card, but the free tier (10 GB) costs nothing.
-2. Log in from this folder and create the photo bucket:
+1. Create a free account at <https://dash.cloudflare.com>. No payment card is needed.
+2. Log in from this folder and create the storage:
    ```bash
    npx wrangler login
    ```
    ```bash
-   npx wrangler r2 bucket create marco-barber-gallery
+   npx wrangler kv namespace create PHOTOS
    ```
+   ```bash
+   npx wrangler d1 create marco-barber
+   ```
+   Put the two IDs these print into `wrangler.jsonc`: `kv_namespaces[0].id` and `d1_databases[0].database_id`.
 3. Deploy once to get the site address, which looks like `https://marco-barber.<your-subdomain>.workers.dev`:
    ```bash
    npm run deploy
@@ -93,7 +101,7 @@ npm run deploy
 ```
 
 ### 4. Auto-deploy on every push
-In the Cloudflare dashboard, go to **Workers & Pages → marco-barber → Settings → Builds → Connect** and pick this GitHub repo. From then on, every push to `main` deploys automatically. The secrets set above stay in place.
+In the Cloudflare dashboard, go to **Workers & Pages → marco-barber → Settings → Builds → Connect** and pick this GitHub repo. Set the deploy command to `npm run deploy`, so new database migrations are applied too. From then on, every push to `main` deploys automatically. The secrets set above stay in place.
 
 ## Adding a custom domain later
 

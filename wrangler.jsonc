@@ -14,8 +14,18 @@
     "run_worker_first": ["/", "/api/*", "/photos/*", "/robots.txt", "/sitemap.xml"]
   },
 
-  // Gallery photos + gallery.json (the photo order).
-  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "marco-barber-gallery" }],
+  // Free-plan storage (no payment method needed):
+  //   PHOTOS (KV) holds the image files, written once per photo;
+  //   DB (D1) holds the gallery list and order, so concurrent edits stay consistent.
+  "kv_namespaces": [{ "binding": "PHOTOS", "id": "0ee8badc275a4a15ba0d2ee0807ee234" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "marco-barber",
+      "database_id": "3e4a4ee4-9c9b-4d45-b95b-c7e12077a21f",
+      "migrations_dir": "migrations"
+    }
+  ],
 
   "vars": {
     // OAuth "Web application" client ID from Google Cloud Console.

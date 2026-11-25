@@ -9,7 +9,6 @@ import {
   verifyGoogleCredential,
 } from './auth.js';
 
-const GALLERY_KEY = 'gallery.json';
 const ID_PATTERN = /^[a-z0-9]{12,32}$/;
 const MAX_FULL_BYTES = 6 * 1024 * 1024;
 const MAX_THUMB_BYTES = 1.5 * 1024 * 1024;
@@ -136,14 +135,14 @@ async function servePhoto(env, pathname) {
   const match = pathname.match(/^\/photos\/([^/]+)\/(full|thumb)$/);
   if (!match || !ID_PATTERN.test(match[1])) return new Response('Not found', { status: 404 });
 
-  const object = await env.BUCKET.get(photoKey(match[1], match[2]));
-  if (!object) return new Response('Not found', { status: 404 });
+  const { value, metadata } = await env.PHOTOS.getWithMetadata(photoKey(match[1], match[2]), { type: 'stream' });
+  if (!value) return new Response('Not found', { status: 404 });
 
-  return new Response(object.body, {
+  // Photo IDs are never reused, so the files can be cached forever.
+  return new Response(value, {
     headers: {
-      'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
+      'Content-Type': metadata?.type || 'application/octet-stream',
       'Cache-Control': 'public, max-age=31536000, immutable',
-      ETag: object.httpEtag,
       'X-Content-Type-Options': 'nosniff',
     },
   });
@@ -208,19 +207,26 @@ async function uploadPhoto(request, env) {
   const thumbType = imageType(thumbBytes);
   if (!fullType || !thumbType) return json({ error: 'bad_type' }, 415);
 
-  if ((await readGallery(env)).photos.length >= MAX_PHOTOS) return json({ error: 'too_many' }, 409);
+  const { count } = await env.DB.prepare('SELECT COUNT(*) AS count FROM photos').first();
+  if (count >= MAX_PHOTOS) return json({ error: 'too_many' }, 409);
 
+  // Files first, then the gallery row, so the page never lists a photo without its files.
   const id = newId();
   await Promise.all([
-    env.BUCKET.put(photoKey(id, 'full'), fullBytes, { httpMetadata: { contentType: fullType } }),
-    env.BUCKET.put(photoKey(id, 'thumb'), thumbBytes, { httpMetadata: { contentType: thumbType } }),
+    env.PHOTOS.put(photoKey(id, 'full'), fullBytes, { metadata: { type: fullType } }),
+    env.PHOTOS.put(photoKey(id, 'thumb'), thumbBytes, { metadata: { type: thumbType } }),
   ]);
 
   const photo = { id, ...size, t: Date.now() };
   try {
-    await updateGallery(env, (photos) => [photo, ...photos]);
+    // New photos go on top: one less than the current smallest position.
+    await env.DB.prepare(
+      'INSERT INTO photos (id, pos, w, h, tw, th, t) VALUES (?1, (SELECT COALESCE(MIN(pos), 0) - 1 FROM photos), ?2, ?3, ?4, ?5, ?6)',
+    )
+      .bind(id, size.w, size.h, size.tw, size.th, photo.t)
+      .run();
   } catch (error) {
-    await env.BUCKET.delete([photoKey(id, 'full'), photoKey(id, 'thumb')]);
+    await deleteFiles(env, id);
     throw error;
   }
   return json({ photo }, 201);
@@ -232,42 +238,36 @@ async function reorderPhotos(request, env) {
 
   // Photos listed first in the requested order; any photo the client didn't
   // mention (e.g. uploaded from another device meanwhile) keeps its place at the end.
-  const photos = await updateGallery(env, (current) => {
-    const byId = new Map(current.map((photo) => [photo.id, photo]));
-    const ordered = [];
-    for (const id of body.ids) {
-      if (byId.has(id)) {
-        ordered.push(byId.get(id));
-        byId.delete(id);
-      }
-    }
-    return [...ordered, ...byId.values()];
-  });
-  return json({ photos });
+  const current = (await readGallery(env)).photos.map((photo) => photo.id);
+  const known = new Set(current);
+  const listed = [...new Set(body.ids.filter((id) => known.has(id)))];
+  const listedSet = new Set(listed);
+  const order = [...listed, ...current.filter((id) => !listedSet.has(id))];
+
+  // One statement: each photo's position becomes its index in the new order.
+  await env.DB.prepare(
+    'UPDATE photos SET pos = (SELECT CAST(key AS INTEGER) FROM json_each(?1) WHERE value = photos.id) ' +
+      'WHERE id IN (SELECT value FROM json_each(?1))',
+  )
+    .bind(JSON.stringify(order))
+    .run();
+  return json({ photos: (await readGallery(env)).photos });
 }
 
 async function deletePhoto(env, id) {
   if (!ID_PATTERN.test(id)) return json({ error: 'bad_request' }, 400);
-  const photos = await updateGallery(env, (current) => current.filter((photo) => photo.id !== id));
-  await env.BUCKET.delete([photoKey(id, 'full'), photoKey(id, 'thumb')]);
-  return json({ photos });
+  await env.DB.prepare('DELETE FROM photos WHERE id = ?1').bind(id).run();
+  await deleteFiles(env, id);
+  return json({ photos: (await readGallery(env)).photos });
 }
 
 async function readGallery(env) {
-  const object = await env.BUCKET.get(GALLERY_KEY);
-  return object ? await object.json() : { photos: [] };
+  const { results } = await env.DB.prepare('SELECT id, w, h, tw, th, t FROM photos ORDER BY pos, t DESC').all();
+  return { photos: results };
 }
 
-// Read-modify-write of gallery.json with an etag precondition, retried on conflict.
-async function updateGallery(env, mutate) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const current = await env.BUCKET.get(GALLERY_KEY);
-    const photos = mutate(current ? (await current.json()).photos : []);
-    const options = { httpMetadata: { contentType: 'application/json' } };
-    if (current) options.onlyIf = { etagMatches: current.etag };
-    if (await env.BUCKET.put(GALLERY_KEY, JSON.stringify({ photos }), options)) return photos;
-  }
-  throw new Error('gallery.json update conflict');
+function deleteFiles(env, id) {
+  return Promise.all([env.PHOTOS.delete(photoKey(id, 'full')), env.PHOTOS.delete(photoKey(id, 'thumb'))]);
 }
 
 function photoKey(id, size) {
