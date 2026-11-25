@@ -21,22 +21,41 @@
 
   // ---------- views & session ----------
 
+  let currentView = 'view-loading';
+
   function show(view) {
+    currentView = view;
     VIEWS.forEach((id) => { $(id).hidden = id !== view; });
     $('bar-actions').hidden = view !== 'view-gallery';
+    updateInstall();
   }
 
   async function start() {
     const error = new URLSearchParams(location.search).get('error');
     if (error) history.replaceState(null, '', location.pathname);
-    const { email } = await (await fetch('/api/me', { credentials: 'same-origin' })).json();
-    if (email) await showGallery();
-    else await showLogin(LOGIN_ERRORS[error]);
+    const { email, resign } = await (await fetch('/api/me', { credentials: 'same-origin' })).json();
+    if (!email) await showLogin(LOGIN_ERRORS[error]);
+    else if (resign && !resignPostponed()) await showLogin('', { resign: true });
+    else await showGallery();
   }
 
-  async function showLogin(message) {
+  // Every 3 months the server asks for a fresh Google sign-in (Google deletes sign-in
+  // clients nobody uses for 6 months). Marco can postpone it; it asks again next time
+  // the app is opened, and he is never locked out if Google sign-in fails.
+  const RESIGN_LATER_KEY = 'resignLater';
+  function resignPostponed() {
+    try { return sessionStorage.getItem(RESIGN_LATER_KEY) === '1'; } catch { return false; }
+  }
+  $('login-later').addEventListener('click', () => {
+    try { sessionStorage.setItem(RESIGN_LATER_KEY, '1'); } catch { /* asks again on reload */ }
+    showGallery();
+  });
+
+  async function showLogin(message, { resign = false } = {}) {
     show('view-login');
     showLoginError(message);
+    $('login-note').hidden = !resign;
+    $('login-later').hidden = !resign;
     if ($('gsi-button').childElementCount) return;
 
     let clientId = '';
@@ -450,14 +469,16 @@
   // Browsers open their install dialog only from a tap, so phones get a card on every
   // visit until the app is installed (or "not now" for two weeks). Android: one button
   // that opens Chrome's dialog, or the menu steps when Chrome offers none. iPhone has
-  // no dialog at all, so it gets the Safari steps. Home-screen apps on iPhone keep their
-  // own cookies, hence "sign in from the new icon".
+  // no dialog at all, so it gets the Safari steps. The card shows only once signed in:
+  // iPhone copies the site's cookies into a web app added after signing in, so Marco
+  // opens the new icon already signed in (the app has its own cookies after that).
   const INSTALL_KEY = 'installHint';
   const SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /android/i.test(navigator.userAgent);
   let installEvent = null;
+  let installMode = null; // 'button' | 'ios' | 'android'
 
   function remember(value) {
     try { localStorage.setItem(INSTALL_KEY, value); } catch { /* private mode: the card just shows again */ }
@@ -475,11 +496,15 @@
   }
 
   function showInstall(mode) {
-    if (!installWanted()) return;
+    installMode = mode;
     $('install-btn').hidden = mode !== 'button';
     $('install-ios').hidden = mode !== 'ios';
     $('install-android').hidden = mode !== 'android';
-    $('install').hidden = false;
+    updateInstall();
+  }
+
+  function updateInstall() {
+    $('install').hidden = !(installMode && currentView === 'view-gallery' && installWanted());
   }
 
   function hideInstall(value) {

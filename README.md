@@ -30,7 +30,7 @@ tests/                  unit tests (auth, session renewal)
 
 1. `/admin/` shows a "Sign in with Google" button. Google sends back a signed ID token.
 2. The Worker verifies the token (signature, issuer, audience, verified email). It then checks that the email is in the `ADMIN_EMAILS` secret.
-3. If the email is allowed, the Worker sets an HttpOnly, Secure, SameSite=Strict session cookie, valid for 180 days.
+3. If the email is allowed, the Worker sets an HttpOnly, Secure, SameSite=Strict session cookie, valid for 400 days and renewed on every visit. Every 3 months the photo manager asks for a fresh Google sign-in (with a "later" option), because Google deletes sign-in clients that go unused for 6 months.
 4. Every write API checks that cookie and the request `Origin`. Everyone else can only read the public gallery.
 
 To revoke someone's access, remove their address from `ADMIN_EMAILS`. Existing sessions stop working immediately.

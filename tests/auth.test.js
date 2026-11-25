@@ -25,7 +25,7 @@ test('tampered, expired and de-listed sessions are rejected', async () => {
   assert.equal(await readSession(env, 'garbage'), null);
   assert.equal(await readSession(env, null), null);
 
-  const longAgo = Date.now() - 200 * 24 * 60 * 60 * 1000;
+  const longAgo = Date.now() - 401 * 24 * 60 * 60 * 1000;
   assert.equal(await readSession(env, await createSession(env, 'marco@gmail.com', longAgo)), null);
 
   assert.equal(await readSession({ ...env, ADMIN_EMAILS: 'backup@gmail.com' }, token), null);

@@ -4,7 +4,13 @@ const GOOGLE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
 export const SESSION_COOKIE = '__Host-session';
-export const SESSION_MAX_AGE = 180 * 24 * 60 * 60; // seconds
+const DAY = 24 * 60 * 60; // seconds
+// Browsers cap cookies at 400 days; each visit to the photo manager restarts the count.
+export const SESSION_MAX_AGE = 400 * DAY;
+// Google deletes sign-in clients unused for 6 months, so the photo manager asks for a
+// fresh Google sign-in once this much time has passed since the last one.
+export const GOOGLE_RESIGN_AFTER = 90 * DAY;
+const LEGACY_MAX_AGE = 180 * DAY; // tokens issued before "g" existed
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -36,9 +42,10 @@ export async function verifyGoogleCredential(credential, env, jwks = GOOGLE_JWKS
   }
 }
 
-// Session token: base64url(JSON {e: email, x: expiry seconds}) + "." + base64url(HMAC-SHA256).
-export async function createSession(env, email, now = Date.now()) {
-  const body = { e: email.toLowerCase(), x: Math.floor(now / 1000) + SESSION_MAX_AGE };
+// Session token: base64url(JSON {e: email, x: expiry, g: last Google sign-in}) + "." +
+// base64url(HMAC-SHA256). Times are in seconds. Renewals keep the original "g".
+export async function createSession(env, email, now = Date.now(), signedInAt = now) {
+  const body = { e: email.toLowerCase(), x: Math.floor(now / 1000) + SESSION_MAX_AGE, g: Math.floor(signedInAt / 1000) };
   const payload = toBase64Url(encoder.encode(JSON.stringify(body)));
   const signature = await crypto.subtle.sign('HMAC', await hmacKey(env), encoder.encode(payload));
   return `${payload}.${toBase64Url(new Uint8Array(signature))}`;
@@ -46,6 +53,11 @@ export async function createSession(env, email, now = Date.now()) {
 
 // Returns the admin email for a valid, unexpired session that is still on the allowlist.
 export async function readSession(env, token, now = Date.now()) {
+  return (await readSessionInfo(env, token, now))?.email ?? null;
+}
+
+// Same checks as readSession; returns { email, signedInAt (ms) } or null.
+export async function readSessionInfo(env, token, now = Date.now()) {
   if (typeof token !== 'string') return null;
   const [payload, signature, extra] = token.split('.');
   if (!payload || !signature || extra !== undefined) return null;
@@ -59,7 +71,9 @@ export async function readSession(env, token, now = Date.now()) {
     if (!valid) return null;
     const body = JSON.parse(decoder.decode(fromBase64Url(payload)));
     if (typeof body.x !== 'number' || body.x * 1000 <= now) return null;
-    return isAdmin(env, body.e) ? body.e : null;
+    if (!isAdmin(env, body.e)) return null;
+    const signedIn = typeof body.g === 'number' ? body.g : body.x - LEGACY_MAX_AGE;
+    return { email: body.e, signedInAt: signedIn * 1000 };
   } catch {
     return null;
   }

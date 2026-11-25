@@ -215,7 +215,9 @@ try {
     assert.equal(await theme(), 'light');
   });
 
-  await step('phones are offered "add to home screen"; desktop and "not now" hide it', async () => {
+  const sessionCookie = (value) => ({ name: '__Host-session', value, domain: new URL(BASE).hostname, path: '/', secure: true, httpOnly: true, sameSite: 'Strict' });
+
+  await step('signed-in phones are offered "add to home screen"; desktop, the installed app and "not now" hide it', async () => {
     const PHONES = {
       ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
       android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36',
@@ -225,6 +227,11 @@ try {
       const phone = await browser.newContext({ userAgent, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       const p = await phone.newPage();
       await p.goto(`${BASE}/admin/`);
+      await p.locator('#view-login').waitFor();
+      assert.equal(await p.locator('#install').isVisible(), false); // not before signing in
+      await phone.addCookies([sessionCookie(session)]);
+      await p.reload();
+      await p.locator('#view-gallery').waitFor();
       await p.locator('#install').waitFor();
       assert.equal(await p.locator(`#install-${kind}`).isVisible(), true);
       assert.equal(await p.locator(`#install-${kind === 'ios' ? 'android' : 'ios'}`).isVisible(), false);
@@ -245,10 +252,42 @@ try {
         await p.locator('#install-later').click();
       }
       await p.reload();
-      await p.locator('#view-login').waitFor();
+      await p.locator('#view-gallery').waitFor();
       assert.equal(await p.locator('#install').isVisible(), false);
       await phone.close();
     }
+    // Opened from the home-screen icon on iPhone: no card.
+    const app = await browser.newContext({ userAgent: PHONES.ios, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await app.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    await app.addCookies([sessionCookie(session)]);
+    const a = await app.newPage();
+    await a.goto(`${BASE}/admin/`);
+    await a.locator('#view-gallery').waitFor();
+    assert.equal(await a.locator('#install').isVisible(), false);
+    await app.close();
+  });
+
+  await step('3 months after the last Google sign-in it asks again, and "later" keeps working', async () => {
+    const DAY = 24 * 3600 * 1000;
+    const stale = await createSession(devVars, adminEmail, Date.now(), Date.now() - 100 * DAY);
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies([sessionCookie(stale)]);
+    const r = await ctx.newPage();
+    await r.goto(`${BASE}/admin/`);
+    await r.locator('#view-login').waitFor();
+    assert.equal(await r.locator('#login-note').isVisible(), true);
+    await r.locator('#login-later').click();
+    await r.locator('#view-gallery').waitFor();
+    await r.reload(); // postponed for this visit
+    await r.locator('#view-gallery').waitFor();
+    // A fresh sign-in clears the request.
+    await ctx.clearCookies();
+    await ctx.addCookies([sessionCookie(await createSession(devVars, adminEmail))]);
+    const fresh = await ctx.newPage();
+    await fresh.goto(`${BASE}/admin/`);
+    await fresh.locator('#view-gallery').waitFor();
+    assert.equal(await fresh.locator('#login-note').isVisible(), false);
+    await ctx.close();
   });
 
   if (shotsDir) {

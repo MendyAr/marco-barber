@@ -1,10 +1,12 @@
 import {
+  GOOGLE_RESIGN_AFTER,
   SESSION_COOKIE,
   clearedSessionCookie,
   createSession,
   getCookie,
   isAdmin,
   readSession,
+  readSessionInfo,
   sessionCookie,
   verifyGoogleCredential,
 } from './auth.js';
@@ -57,11 +59,15 @@ async function route(request, env, url) {
       case 'GET /api/gallery':
         return json({ photos: (await readGallery(env)).photos });
       case 'GET /api/me': {
-        const email = await readSession(env, getCookie(request, SESSION_COOKIE));
-        if (!email) return json({ email: null });
-        // Sliding expiry: each visit to the photo manager restarts the 180 days,
-        // so Marco never has to sign in again while he keeps using it.
-        return json({ email }, 200, { 'Set-Cookie': sessionCookie(await createSession(env, email)) });
+        const session = await readSessionInfo(env, getCookie(request, SESSION_COOKIE));
+        if (!session) return json({ email: null });
+        const { email, signedInAt } = session;
+        // Sliding expiry: each visit to the photo manager restarts the 400 days, so Marco
+        // stays signed in even after a long break. "resign" asks the page for a fresh
+        // Google sign-in every 3 months, which keeps Google's sign-in client in use.
+        const resign = Date.now() - signedInAt > GOOGLE_RESIGN_AFTER * 1000;
+        const token = await createSession(env, email, Date.now(), signedInAt);
+        return json({ email, resign }, 200, { 'Set-Cookie': sessionCookie(token) });
       }
       case 'POST /api/logout':
         return json({ ok: true }, 200, { 'Set-Cookie': clearedSessionCookie() });
