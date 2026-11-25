@@ -215,6 +215,42 @@ try {
     assert.equal(await theme(), 'light');
   });
 
+  await step('phones are offered "add to home screen"; desktop and "not now" hide it', async () => {
+    const PHONES = {
+      ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      android: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36',
+    };
+    assert.equal(await page.locator('#install').isVisible(), false); // desktop Chrome
+    for (const [kind, userAgent] of Object.entries(PHONES)) {
+      const phone = await browser.newContext({ userAgent, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const p = await phone.newPage();
+      await p.goto(`${BASE}/admin/`);
+      await p.locator('#install').waitFor();
+      assert.equal(await p.locator(`#install-${kind}`).isVisible(), true);
+      assert.equal(await p.locator(`#install-${kind === 'ios' ? 'android' : 'ios'}`).isVisible(), false);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      if (kind === 'android') {
+        // Chrome's own install event swaps the steps for a single button.
+        await p.evaluate(() => {
+          const event = new Event('beforeinstallprompt', { cancelable: true });
+          event.prompt = () => { window.prompted = true; };
+          event.userChoice = Promise.resolve({ outcome: 'accepted' });
+          window.dispatchEvent(event);
+        });
+        assert.equal(await p.locator('#install-android').isVisible(), false);
+        await p.locator('#install-btn').click();
+        assert.equal(await p.evaluate(() => window.prompted), true);
+        await p.locator('#install').waitFor({ state: 'hidden' });
+      } else {
+        await p.locator('#install-later').click();
+      }
+      await p.reload();
+      await p.locator('#view-login').waitFor();
+      assert.equal(await p.locator('#install').isVisible(), false);
+      await phone.close();
+    }
+  });
+
   if (shotsDir) {
     await site.goto(`${BASE}/#gallery`);
     await site.waitForTimeout(800);

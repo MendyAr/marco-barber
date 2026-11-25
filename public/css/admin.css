@@ -44,8 +44,26 @@ button { font: inherit; }
 
 main { max-width: 680px; margin: 0 auto; padding: 20px 16px calc(110px + env(safe-area-inset-bottom)); }
 
+/* ---------- add to home screen ---------- */
+.install { margin: 0 0 20px; padding: 16px; background: var(--card); border: 1px solid var(--brass); border-radius: 18px; box-shadow: 0 6px 18px rgba(127, 95, 51, 0.16); }
+.install-head { display: flex; align-items: center; gap: 12px; }
+.install-head img { flex: none; border-radius: 12px; }
+.install-head strong { display: block; font-size: 1.12rem; line-height: 1.3; }
+.install-head p { margin: 2px 0 0; color: var(--text-2); font-size: 0.95rem; }
+.install-steps { margin: 14px 0 0; padding-inline-start: 1.4em; display: grid; gap: 6px; }
+.install-steps .icon { width: 1.15em; height: 1.15em; vertical-align: -0.2em; color: var(--brass-dk); }
+.install-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.install-btn {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 16px;
+  border: 0; border-radius: 14px; background: var(--brass); color: var(--ink); font-weight: 700; font-size: 1.1rem; cursor: pointer;
+}
+.install-btn .icon { stroke-width: 2.2; }
+.install-later { min-height: 44px; padding: 8px 14px; margin-inline-start: auto; border: 0; border-radius: 10px; background: none; color: var(--text-2); cursor: pointer; }
+.install-later:hover { background: #f1e9db; }
+
 /* ---------- login ---------- */
 .login { display: grid; place-items: center; min-height: 65vh; }
+.install:not([hidden]) ~ .login { min-height: 0; }
 .login-card { width: 100%; max-width: 400px; padding: 34px 22px 28px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; text-align: center; }
 .login-icon { width: 54px; height: 54px; color: var(--brass-dk); stroke-width: 1.4; }
 .login-card h1 { margin: 8px 0 6px; font: 700 1.8rem/1.2 var(--serif); }

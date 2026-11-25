@@ -446,5 +446,67 @@
     });
   }
 
+  // ---------- add to home screen ----------
+  // Browsers open their install dialog only from a tap, so phones get a card on every
+  // visit until the app is installed (or "not now" for two weeks). Android: one button
+  // that opens Chrome's dialog, or the menu steps when Chrome offers none. iPhone has
+  // no dialog at all, so it gets the Safari steps. Home-screen apps on iPhone keep their
+  // own cookies, hence "sign in from the new icon".
+  const INSTALL_KEY = 'installHint';
+  const SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const android = /android/i.test(navigator.userAgent);
+  let installEvent = null;
+
+  function remember(value) {
+    try { localStorage.setItem(INSTALL_KEY, value); } catch { /* private mode: the card just shows again */ }
+  }
+
+  function installWanted() {
+    if (standalone) {
+      remember('installed');
+      return false;
+    }
+    let state = null;
+    try { state = localStorage.getItem(INSTALL_KEY); } catch { /* ignore */ }
+    if (state === 'installed') return false;
+    return !(state && Date.now() - Number(state) < SNOOZE_MS);
+  }
+
+  function showInstall(mode) {
+    if (!installWanted()) return;
+    $('install-btn').hidden = mode !== 'button';
+    $('install-ios').hidden = mode !== 'ios';
+    $('install-android').hidden = mode !== 'android';
+    $('install').hidden = false;
+  }
+
+  function hideInstall(value) {
+    remember(value);
+    $('install').hidden = true;
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installEvent = event;
+    if (ios || android) showInstall('button');
+  });
+  window.addEventListener('appinstalled', () => hideInstall('installed'));
+
+  $('install-btn').addEventListener('click', async () => {
+    if (!installEvent) return;
+    const event = installEvent;
+    installEvent = null;
+    event.prompt();
+    const { outcome } = await event.userChoice;
+    if (outcome === 'accepted') hideInstall('installed');
+    else showInstall('android'); // the dialog can't be reopened; fall back to the menu steps
+  });
+  $('install-later').addEventListener('click', () => hideInstall(String(Date.now())));
+
+  if (ios) showInstall('ios');
+  else if (android) showInstall('android'); // upgraded to the one-tap button if Chrome offers it
+
   start().catch(() => showLogin());
 })();
